@@ -8,8 +8,8 @@ export interface EngineFrameCallback {
   (dt: number, elapsed: number): number;
 }
 
-const MIN_DISTANCE = 2.6;
-const MAX_DISTANCE = 10.5;
+const MIN_DISTANCE = 2.8;
+const MAX_DISTANCE = 12.5;
 
 function isWebGLAvailable(): boolean {
   try {

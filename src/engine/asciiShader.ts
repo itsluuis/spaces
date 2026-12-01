@@ -22,48 +22,51 @@ const FRAGMENT_SHADER = /* glsl */ `
 
   varying vec2 vUv;
 
-  vec3 infernalRamp(float t) {
-    vec3 c0 = vec3(0.078, 0.024, 0.031); // #140608 charcoal
-    vec3 c1 = vec3(0.420, 0.051, 0.090); // #6b0d17 dark blood crimson
-    vec3 c2 = vec3(0.784, 0.133, 0.094); // #c82218 crimson ember
-    vec3 c3 = vec3(0.961, 0.416, 0.094); // #f56a18 molten orange
-    vec3 c4 = vec3(1.000, 0.820, 0.361); // #ffd15c incandescent gold
-    vec3 c5 = vec3(1.000, 0.953, 0.769); // #fff3c4 white-hot core
-
-    if (t < 0.25) return mix(c0, c1, t / 0.25);
-    if (t < 0.52) return mix(c1, c2, (t - 0.25) / 0.27);
-    if (t < 0.78) return mix(c2, c3, (t - 0.52) / 0.26);
-    if (t < 0.94) return mix(c3, c4, (t - 0.78) / 0.16);
-    return mix(c4, c5, clamp((t - 0.94) / 0.06, 0.0, 1.0));
-  }
-
   void main() {
     vec2 gridCount = max(uResolution / uCellSize, vec2(1.0));
     vec2 cellCoord = floor(vUv * gridCount);
     vec2 cellCenterUv = (cellCoord + 0.5) / gridCount;
     vec2 localUv = fract(vUv * gridCount);
 
-    vec3 rawColor = texture2D(uSceneTex, cellCenterUv).rgb;
+    // 3x3 sub-cell pooling keeps thin Lycoris radiata stamens continuous across cells
+    // without bloating single-filament lines into thick bands.
+    vec2 subStep = 0.24 / gridCount;
+    vec3 avgColor = vec3(0.0);
+    vec3 maxColor = vec3(0.0);
+    for (int iy = -1; iy <= 1; iy++) {
+      for (int ix = -1; ix <= 1; ix++) {
+        vec2 tapUv = clamp(
+          cellCenterUv + vec2(float(ix), float(iy)) * subStep,
+          0.0,
+          1.0
+        );
+        vec3 tap = texture2D(uSceneTex, tapUv).rgb;
+        avgColor += tap;
+        maxColor = max(maxColor, tap);
+      }
+    }
+    avgColor /= 9.0;
+    vec3 cellColor = mix(avgColor, maxColor, 0.34);
 
-    // Subtle 4-neighbor ember halo around incandescent regions without blurring glyphs
-    vec2 stepUv = 1.25 / gridCount;
-    vec3 n0 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2( stepUv.x, 0.0), 0.0, 1.0)).rgb - 0.25, 0.0);
-    vec3 n1 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2(-stepUv.x, 0.0), 0.0, 1.0)).rgb - 0.25, 0.0);
-    vec3 n2 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2(0.0,  stepUv.y), 0.0, 1.0)).rgb - 0.25, 0.0);
-    vec3 n3 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2(0.0, -stepUv.y), 0.0, 1.0)).rgb - 0.25, 0.0);
+    // Subtle 4-neighbor halo restricted strictly to bright highlights so thin filaments stay 1-cell crisp
+    vec2 stepUv = 1.15 / gridCount;
+    vec3 n0 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2( stepUv.x, 0.0), 0.0, 1.0)).rgb - 0.55, 0.0);
+    vec3 n1 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2(-stepUv.x, 0.0), 0.0, 1.0)).rgb - 0.55, 0.0);
+    vec3 n2 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2(0.0,  stepUv.y), 0.0, 1.0)).rgb - 0.55, 0.0);
+    vec3 n3 = max(texture2D(uSceneTex, clamp(cellCenterUv + vec2(0.0, -stepUv.y), 0.0, 1.0)).rgb - 0.55, 0.0);
     vec3 halo = (n0 + n1 + n2 + n3) * 0.25;
 
-    float luma = max(
-      dot(rawColor, vec3(0.38, 0.50, 0.12)),
-      max(rawColor.r, max(rawColor.g, rawColor.b)) * 0.72
-    );
-    vec3 bg = vec3(0.020, 0.008, 0.012);
+    float maxCh = max(cellColor.r, max(cellColor.g, cellColor.b));
+    float luma = dot(cellColor, vec3(0.32, 0.54, 0.14));
+    float energy = max(luma, maxCh * 0.82);
+
+    vec3 bg = vec3(0.020, 0.012, 0.020);
 
     float glyphMask = 0.0;
     vec3 charColor = vec3(0.0);
 
-    if (luma >= 0.008) {
-      float shaped = clamp(pow(luma, 0.62) * 1.32, 0.04, 1.0);
+    if (energy >= 0.012) {
+      float shaped = clamp(pow(energy, 0.72) * 1.18, 0.02, 1.0);
       float glyphIdx = clamp(
         floor(shaped * (uGlyphCount - 1.0) + 0.5),
         1.0,
@@ -76,14 +79,17 @@ const FRAGMENT_SHADER = /* glsl */ `
       vec2 atlasUv = (vec2(col, row) + glyphLocalUv) / uAtlasGrid;
       glyphMask = texture2D(uAtlasTex, atlasUv).r;
 
-      charColor = mix(infernalRamp(shaped), rawColor * 1.55, 0.35);
-      charColor *= (1.15 + 0.45 * shaped);
+      // Preserve true hue: dim cool-white shafts stay soft silver, stalk stays olive-green,
+      // and Lycoris radiata petals/stamens stay vivid scarlet with pale-gold tips.
+      vec3 normalizedHue = cellColor / max(maxCh, 0.0001);
+      float boost = mix(0.28, 1.28, smoothstep(0.02, 0.72, energy));
+      charColor = mix(cellColor * 1.35, normalizedHue * boost, 0.38);
     }
 
-    vec3 color = bg + charColor * glyphMask + halo * (0.22 + 0.18 * glyphMask);
+    vec3 color = bg + charColor * glyphMask + halo * (0.18 + 0.16 * glyphMask);
 
     // Subtle CRT scanline + soft edge vignette
-    float scanline = 0.94 + 0.06 * sin(gl_FragCoord.y * 1.5708 + uTime * 0.5);
+    float scanline = 0.95 + 0.05 * sin(gl_FragCoord.y * 1.5708 + uTime * 0.5);
     vec2 centered = vUv * 2.0 - 1.0;
     float vig = clamp(1.0 - dot(centered, centered) * 0.22, 0.55, 1.0);
 

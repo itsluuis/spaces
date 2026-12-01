@@ -2,49 +2,70 @@ import * as THREE from 'three';
 import type { AsciiScene, PoemSpec } from '../../engine/types';
 import { computeBloomState, getBloomPhaseLabel, smoothstep } from './bloomCurves';
 import {
-  createCorePistilGeometry,
-  createPetalGeometry,
-  createSepalGeometry,
-  createStamenFilamentGeometry,
-  createStemCurve,
-  createTaperedStemGeometry,
-  createThornGeometry,
+  createLightBeamMaterial,
+  createLycorisStamenGeometry,
+  createLycorisStemCurve,
+  createLycorisStemGeometry,
+  createLycorisTepalGeometry,
+  createSpatheBractGeometry,
 } from './flowerGeometry';
 import { LO_FATAL_POEM } from './poem';
 
-interface ThornEntry {
+interface TepalEntry {
   readonly mesh: THREE.Mesh;
-  readonly t: number;
-}
-
-interface AnimatedPetal {
-  readonly mesh: THREE.Mesh;
+  readonly basePitch: number;
   readonly stagger: number;
+  readonly phase: number;
 }
 
-const GOLDEN_ANGLE = 2.399963229728653;
-const STEM_TUBULAR_SEGMENTS = 64;
-const STEM_RADIAL_SEGMENTS = 12;
+interface StamenEntry {
+  readonly mesh: THREE.Mesh;
+  readonly baseYaw: number;
+  readonly basePitch: number;
+  readonly stagger: number;
+  readonly phase: number;
+}
+
+interface FloretEntry {
+  readonly group: THREE.Group;
+  readonly baseYaw: number;
+  readonly targetTilt: number;
+  readonly stagger: number;
+  readonly tepals: TepalEntry[];
+  readonly stamens: StamenEntry[];
+}
+
+interface DustMote {
+  x: number;
+  y: number;
+  z: number;
+  readonly speedX: number;
+  readonly speedY: number;
+  readonly phase: number;
+  readonly baseScale: number;
+}
+
+const STEM_TUBULAR_SEGMENTS = 56;
+const STEM_RADIAL_SEGMENTS = 10;
+const DUST_COUNT = 30;
 
 export class HellFlowerScene implements AsciiScene {
   readonly id = 'hell-flower';
-  readonly title = 'La Flor del Infierno';
+  readonly title = 'Lycoris radiata · Flor del Infierno';
   readonly autoDurationSeconds = 10.0;
 
-  private rootGroup: THREE.Group | null = null;
-  private headGroup: THREE.Group | null = null;
+  private sceneRef: THREE.Scene | null = null;
+  private stemPivotGroup: THREE.Group | null = null;
+  private umbelGroup: THREE.Group | null = null;
   private stemCurve: THREE.CatmullRomCurve3 | null = null;
   private stemGeometry: THREE.BufferGeometry | null = null;
-  private thorns: ThornEntry[] = [];
-  private sepals: THREE.Mesh[] = [];
-  private outerPetals: AnimatedPetal[] = [];
-  private midPetals: AnimatedPetal[] = [];
-  private innerPetals: AnimatedPetal[] = [];
-  private stamens: THREE.Group[] = [];
-  private coreMaterial: THREE.MeshStandardMaterial | null = null;
-  private innerPetalMaterial: THREE.MeshStandardMaterial | null = null;
-  private coreLight: THREE.PointLight | null = null;
-  private sceneRef: THREE.Scene | null = null;
+  private spathes: THREE.Mesh[] = [];
+  private florets: FloretEntry[] = [];
+  private umbelLight: THREE.PointLight | null = null;
+  private lightShaftMaterials: THREE.ShaderMaterial[] = [];
+  private dustMesh: THREE.InstancedMesh | null = null;
+  private dustMotes: DustMote[] = [];
+  private readonly dummyMatrix = new THREE.Object3D();
 
   private readonly geometriesToDispose: THREE.BufferGeometry[] = [];
   private readonly materialsToDispose: THREE.Material[] = [];
@@ -56,22 +77,81 @@ export class HellFlowerScene implements AsciiScene {
   ): void {
     this.sceneRef = scene;
 
-    // Frame the flower well to the right of the poem panel with balanced stem & chalice visibility.
-    camera.position.set(0.35, 1.35, 6.45);
+    // Frame the wide spider-lily crown comfortably on the right with clear margin from the poem.
+    camera.position.set(0.15, 1.15, 8.45);
     if (cameraTarget) {
-      cameraTarget.set(-0.92, -0.45, 0);
+      cameraTarget.set(-1.32, -0.35, 0);
     } else {
-      camera.lookAt(-0.92, -0.45, 0);
+      camera.lookAt(-1.32, -0.35, 0);
     }
 
-    const root = new THREE.Group();
-    this.rootGroup = root;
-    scene.add(root);
+    // 1. Background dim cool-white light shafts entering behind the flower
+    const lightShaftsGroup = new THREE.Group();
+    lightShaftsGroup.position.set(0.2, 0.25, -2.65);
+    lightShaftsGroup.rotation.z = -0.46; // Diagonal entry from upper-right to lower-left
+    scene.add(lightShaftsGroup);
 
-    // 1. Sinuous thorny stem
-    const curve = createStemCurve();
+    const beamSpecs = [
+      { x: -1.45, y: 0.25, z: -0.65, w: 1.45, h: 8.2, rotY: 0.08, op: 0.11, phase: 0.4 },
+      { x: -0.35, y: 0.1, z: -0.25, w: 2.1, h: 8.6, rotY: -0.05, op: 0.15, phase: 1.6 },
+      { x: 0.75, y: 0.2, z: -0.45, w: 1.7, h: 8.2, rotY: 0.1, op: 0.13, phase: 2.8 },
+      { x: 1.85, y: -0.05, z: -0.8, w: 1.35, h: 7.8, rotY: -0.08, op: 0.10, phase: 4.1 },
+      { x: 0.2, y: 0.4, z: -1.05, w: 2.4, h: 8.8, rotY: 0.03, op: 0.11, phase: 5.2 },
+    ];
+
+    for (const spec of beamSpecs) {
+      const geo = new THREE.PlaneGeometry(spec.w, spec.h, 1, 1);
+      const mat = createLightBeamMaterial(spec.phase, spec.op);
+      this.geometriesToDispose.push(geo);
+      this.materialsToDispose.push(mat);
+      this.lightShaftMaterials.push(mat);
+
+      const beam = new THREE.Mesh(geo, mat);
+      beam.position.set(spec.x, spec.y, spec.z);
+      beam.rotation.y = spec.rotY;
+      lightShaftsGroup.add(beam);
+    }
+
+    // 2. Sparse floating dust motes drifting softly in the air
+    const dustGeo = new THREE.SphereGeometry(0.024, 5, 4);
+    const dustMat = new THREE.MeshBasicMaterial({
+      color: 0xa4b0bf,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    });
+    this.geometriesToDispose.push(dustGeo);
+    this.materialsToDispose.push(dustMat);
+
+    const dustInstanced = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
+    dustInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(dustInstanced);
+    this.dustMesh = dustInstanced;
+
+    for (let i = 0; i < DUST_COUNT; i += 1) {
+      const seed = (i * 1.61803398875) % 1;
+      const seed2 = ((i * 2.718281828) % 1);
+      const seed3 = ((i * 3.141592653) % 1);
+      this.dustMotes.push({
+        x: -1.6 + seed * 4.4,
+        y: -2.1 + seed2 * 4.6,
+        z: -2.4 + seed3 * 3.4,
+        speedX: 0.055 + (i % 5) * 0.015,
+        speedY: 0.022 + (i % 4) * 0.01,
+        phase: i * 1.37,
+        baseScale: 0.65 + (i % 4) * 0.22,
+      });
+    }
+
+    // 3. Lycoris radiata rooted stalk pivot (anchored at bottom for natural wind sway)
+    const stemPivot = new THREE.Group();
+    stemPivot.position.set(0.0, -2.25, 0.0);
+    scene.add(stemPivot);
+    this.stemPivotGroup = stemPivot;
+
+    const curve = createLycorisStemCurve();
     this.stemCurve = curve;
-    const stemGeo = createTaperedStemGeometry(
+    const stemGeo = createLycorisStemGeometry(
       curve,
       STEM_TUBULAR_SEGMENTS,
       STEM_RADIAL_SEGMENTS,
@@ -82,275 +162,221 @@ export class HellFlowerScene implements AsciiScene {
     const stemMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.62,
-      metalness: 0.12,
-      emissive: new THREE.Color('#2e0609'),
-      emissiveIntensity: 0.45,
+      metalness: 0.06,
+      emissive: new THREE.Color('#132410'),
+      emissiveIntensity: 0.35,
     });
     this.materialsToDispose.push(stemMat);
 
     const stemMesh = new THREE.Mesh(stemGeo, stemMat);
-    root.add(stemMesh);
+    stemPivot.add(stemMesh);
 
-    // 2. Thorns distributed spirally along the stem
-    const thornGeo = createThornGeometry();
-    const thornMat = new THREE.MeshStandardMaterial({
+    // 4. Umbel head riding at top of stalk
+    const umbel = new THREE.Group();
+    stemPivot.add(umbel);
+    this.umbelGroup = umbel;
+
+    // Two papery spathe bracts wrapping the umbel base
+    const spatheGeo = createSpatheBractGeometry();
+    const spatheMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.04,
+      emissive: new THREE.Color('#222614'),
+      emissiveIntensity: 0.28,
+      side: THREE.DoubleSide,
+    });
+    this.geometriesToDispose.push(spatheGeo);
+    this.materialsToDispose.push(spatheMat);
+
+    for (let i = 0; i < 2; i += 1) {
+      const holder = new THREE.Group();
+      holder.rotation.y = i * Math.PI + 0.35;
+      const spathe = new THREE.Mesh(spatheGeo, spatheMat);
+      spathe.position.set(0, -0.02, 0.075);
+      holder.add(spathe);
+      umbel.add(holder);
+      this.spathes.push(spathe);
+    }
+
+    // Shared pedicel & tepal geometry + varied sweeping stamen geometries
+    const pedicelGeo = new THREE.CylinderGeometry(0.016, 0.02, 0.22, 6);
+    pedicelGeo.translate(0, 0.11, 0);
+    const pedicelMat = new THREE.MeshStandardMaterial({
+      color: 0x4b752f,
+      roughness: 0.6,
+      emissive: 0x16260d,
+      emissiveIntensity: 0.35,
+    });
+    this.geometriesToDispose.push(pedicelGeo);
+    this.materialsToDispose.push(pedicelMat);
+
+    const tepalGeo = createLycorisTepalGeometry(0.64, 0.088, 4.75);
+    const tepalMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.44,
-      metalness: 0.18,
-      emissive: new THREE.Color('#4d0b10'),
-      emissiveIntensity: 0.55,
-    });
-    this.geometriesToDispose.push(thornGeo);
-    this.materialsToDispose.push(thornMat);
-
-    const thornCount = 16;
-    const up = new THREE.Vector3(0, 1, 0);
-    for (let i = 0; i < thornCount; i += 1) {
-      const t = 0.14 + (i / (thornCount - 1)) * 0.74;
-      const point = curve.getPointAt(t);
-      const tangent = curve.getTangentAt(t).normalize();
-      const angle = i * GOLDEN_ANGLE;
-
-      const basisQuat = new THREE.Quaternion().setFromUnitVectors(up, tangent);
-      const radialDir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
-        .applyQuaternion(basisQuat)
-        .normalize();
-
-      const stemRadius = 0.125 * (1 - 0.46 * t) * 0.85;
-      const thornMesh = new THREE.Mesh(thornGeo, thornMat);
-      thornMesh.position.copy(point).addScaledVector(radialDir, stemRadius);
-
-      const orientTarget = thornMesh.position
-        .clone()
-        .add(radialDir)
-        .addScaledVector(tangent, 0.25);
-      thornMesh.lookAt(orientTarget);
-      thornMesh.scale.setScalar(0);
-
-      root.add(thornMesh);
-      this.thorns.push({ mesh: thornMesh, t });
-    }
-
-    // 3. Flower head group (receptacle, sepals, 3 petal tiers, stamens, incandescent core)
-    const head = new THREE.Group();
-    this.headGroup = head;
-    root.add(head);
-
-    const receptacleGeo = new THREE.SphereGeometry(0.18, 16, 12);
-    receptacleGeo.scale(1.15, 0.68, 1.15);
-    const receptacleMat = new THREE.MeshStandardMaterial({
-      color: 0x3b080e,
-      roughness: 0.65,
-      metalness: 0.12,
-    });
-    this.geometriesToDispose.push(receptacleGeo);
-    this.materialsToDispose.push(receptacleMat);
-    const receptacle = new THREE.Mesh(receptacleGeo, receptacleMat);
-    receptacle.position.y = -0.02;
-    head.add(receptacle);
-
-    // Sepals (calyx)
-    const sepalGeo = createSepalGeometry();
-    const sepalMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.65,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-    });
-    this.geometriesToDispose.push(sepalGeo);
-    this.materialsToDispose.push(sepalMat);
-
-    const sepalCount = 6;
-    for (let i = 0; i < sepalCount; i += 1) {
-      const holder = new THREE.Group();
-      holder.rotation.y = (i / sepalCount) * Math.PI * 2 + 0.2;
-      const sepal = new THREE.Mesh(sepalGeo, sepalMat);
-      sepal.position.set(0, 0.0, 0.14);
-      holder.add(sepal);
-      head.add(holder);
-      this.sepals.push(sepal);
-    }
-
-    // Outer petals (5)
-    const outerGeo = createPetalGeometry({
-      length: 1.55,
-      maxWidth: 0.72,
-      cupDepth: 0.24,
-      arch: 0.08,
-      tipCurl: 0.26,
-      baseColor: new THREE.Color('#3a060c'),
-      tipColor: new THREE.Color('#bd1a22'),
-      rimColor: new THREE.Color('#f03e22'),
-    });
-    const outerMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.54,
-      metalness: 0.08,
-      emissive: new THREE.Color('#290407'),
-      emissiveIntensity: 0.22,
-      side: THREE.DoubleSide,
-    });
-    this.geometriesToDispose.push(outerGeo);
-    this.materialsToDispose.push(outerMat);
-
-    const outerCount = 5;
-    for (let i = 0; i < outerCount; i += 1) {
-      const holder = new THREE.Group();
-      holder.rotation.y = (i / outerCount) * Math.PI * 2;
-      const petal = new THREE.Mesh(outerGeo, outerMat);
-      petal.position.set(0, 0.04, 0.16);
-      holder.add(petal);
-      head.add(holder);
-      this.outerPetals.push({ mesh: petal, stagger: (i % 3) * 0.04 });
-    }
-
-    // Middle petals (7)
-    const midGeo = createPetalGeometry({
-      length: 1.32,
-      maxWidth: 0.6,
-      cupDepth: 0.21,
-      arch: 0.07,
-      tipCurl: 0.22,
-      baseColor: new THREE.Color('#7a0c12'),
-      tipColor: new THREE.Color('#eb4d16'),
-      rimColor: new THREE.Color('#ff8826'),
-    });
-    const midMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.46,
       metalness: 0.06,
-      emissive: new THREE.Color('#4d0b08'),
-      emissiveIntensity: 0.26,
+      emissive: new THREE.Color('#47040b'),
+      emissiveIntensity: 0.36,
       side: THREE.DoubleSide,
     });
-    this.geometriesToDispose.push(midGeo);
-    this.materialsToDispose.push(midMat);
+    this.geometriesToDispose.push(tepalGeo);
+    this.materialsToDispose.push(tepalMat);
 
-    const midCount = 7;
-    for (let i = 0; i < midCount; i += 1) {
-      const holder = new THREE.Group();
-      holder.rotation.y = i * GOLDEN_ANGLE + 0.45;
-      const petal = new THREE.Mesh(midGeo, midMat);
-      petal.position.set(0, 0.07, 0.13);
-      holder.add(petal);
-      head.add(holder);
-      this.midPetals.push({ mesh: petal, stagger: (i % 4) * 0.035 });
-    }
-
-    // Inner crown petals (8)
-    const innerGeo = createPetalGeometry({
-      length: 1.04,
-      maxWidth: 0.46,
-      cupDepth: 0.16,
-      arch: 0.05,
-      tipCurl: 0.16,
-      baseColor: new THREE.Color('#bd2310'),
-      tipColor: new THREE.Color('#ffb938'),
-      rimColor: new THREE.Color('#ffe885'),
-    });
-    const innerMat = new THREE.MeshStandardMaterial({
+    // 4 well-separated sweeping stamens per floret with distinct lengths, curls, and spread
+    // so every filament traces its own delicate 1-cell ASCII arc instead of bundling.
+    const stamenGeos = [
+      createLycorisStamenGeometry(2.35, 0.42, 0.0),
+      createLycorisStamenGeometry(2.52, 0.72, 0.0),
+      createLycorisStamenGeometry(2.18, 1.05, 0.0),
+      createLycorisStamenGeometry(1.92, 0.58, 0.0),
+    ];
+    const stamenMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.38,
+      roughness: 0.34,
       metalness: 0.05,
-      emissive: new THREE.Color('#a62608'),
-      emissiveIntensity: 0.2,
-      side: THREE.DoubleSide,
+      emissive: new THREE.Color('#800c1a'),
+      emissiveIntensity: 0.68,
     });
-    this.innerPetalMaterial = innerMat;
-    this.geometriesToDispose.push(innerGeo);
-    this.materialsToDispose.push(innerMat);
+    this.geometriesToDispose.push(...stamenGeos);
+    this.materialsToDispose.push(stamenMat);
 
-    const innerCount = 8;
-    for (let i = 0; i < innerCount; i += 1) {
-      const holder = new THREE.Group();
-      holder.rotation.y = i * GOLDEN_ANGLE + 1.1;
-      const petal = new THREE.Mesh(innerGeo, innerMat);
-      petal.position.set(0, 0.1, 0.1);
-      holder.add(petal);
-      head.add(holder);
-      this.innerPetals.push({ mesh: petal, stagger: (i % 3) * 0.04 });
+    // 6 florets with varied tilts so stamens radiate naturally across 3D space
+    const floretCount = 6;
+    const floretTilts = [1.46, 1.08, 1.38, 1.15, 1.48, 1.02];
+    for (let f = 0; f < floretCount; f += 1) {
+      const azimuth = (f / floretCount) * Math.PI * 2 + (f % 2 === 0 ? 0.14 : -0.11);
+      const floretHolder = new THREE.Group();
+      floretHolder.rotation.y = azimuth;
+
+      const floretGroup = new THREE.Group();
+      floretGroup.position.set(0, 0.02, 0.03);
+      floretHolder.add(floretGroup);
+      umbel.add(floretHolder);
+
+      const pedicel = new THREE.Mesh(pedicelGeo, pedicelMat);
+      floretGroup.add(pedicel);
+
+      const flowerHead = new THREE.Group();
+      flowerHead.position.y = 0.21;
+      floretGroup.add(flowerHead);
+
+      // 6 narrow ruffled crimson tepals around each floret
+      const tepals: TepalEntry[] = [];
+      for (let t = 0; t < 6; t += 1) {
+        const tHolder = new THREE.Group();
+        tHolder.rotation.y = (t / 6) * Math.PI * 2;
+        const tepal = new THREE.Mesh(tepalGeo, tepalMat);
+        tepal.position.set(0, 0, 0.036);
+        tepal.morphTargetInfluences = [0];
+        tHolder.add(tepal);
+        flowerHead.add(tHolder);
+        tepals.push({
+          mesh: tepal,
+          basePitch: 0.28 + (t % 2) * 0.12,
+          stagger: ((f + t) % 4) * 0.04,
+          phase: f * 1.1 + t * 0.7,
+        });
+      }
+
+      // 4 widely fanned stamens separated in BOTH yaw and pitch so they never merge into bars
+      const stamens: StamenEntry[] = [];
+      const yawOffsets = [-0.62, -0.18, 0.24, 0.64];
+      const pitchOffsets = [0.34, -0.22, 0.14, -0.34];
+      for (let s = 0; s < stamenGeos.length; s += 1) {
+        const stamen = new THREE.Mesh(stamenGeos[s], stamenMat);
+        stamen.position.set((s - 1.5) * 0.016, 0.03, 0.01);
+        stamen.morphTargetInfluences = [0];
+        flowerHead.add(stamen);
+        stamens.push({
+          mesh: stamen,
+          baseYaw: yawOffsets[s] + (f % 2 === 0 ? 0.08 : -0.08),
+          basePitch: pitchOffsets[s],
+          stagger: ((f * 2 + s) % 4) * 0.04,
+          phase: f * 1.4 + s * 1.15,
+        });
+      }
+
+      this.florets.push({
+        group: floretGroup,
+        baseYaw: azimuth,
+        targetTilt: floretTilts[f],
+        stagger: (f % 3) * 0.045,
+        tepals,
+        stamens,
+      });
     }
 
-    // Incandescent core pistil
-    const pistilGeo = createCorePistilGeometry();
-    const pistilMat = new THREE.MeshStandardMaterial({
-      color: 0xffd269,
-      emissive: 0xff9224,
-      emissiveIntensity: 1.4,
-      roughness: 0.25,
-      metalness: 0.05,
-    });
-    this.coreMaterial = pistilMat;
-    this.geometriesToDispose.push(pistilGeo);
-    this.materialsToDispose.push(pistilMat);
-    const pistil = new THREE.Mesh(pistilGeo, pistilMat);
-    pistil.position.y = 0.08;
-    head.add(pistil);
+    // 5. Cinematic lighting matching the soft white backlight shafts
+    const umbelLight = new THREE.PointLight(0xff2b3a, 0.6, 7.5, 1.2);
+    umbelLight.position.set(0, 0.25, 0.15);
+    umbel.add(umbelLight);
+    this.umbelLight = umbelLight;
 
-    // Radiant stamens
-    const filamentGeo = createStamenFilamentGeometry();
-    const antherGeo = new THREE.SphereGeometry(0.036, 8, 8);
-    this.geometriesToDispose.push(filamentGeo, antherGeo);
-
-    const stamenCount = 12;
-    for (let i = 0; i < stamenCount; i += 1) {
-      const holder = new THREE.Group();
-      holder.rotation.y = (i / stamenCount) * Math.PI * 2 + 0.15;
-
-      const stamenBranch = new THREE.Group();
-      stamenBranch.position.set(0, 0.14, 0.08);
-
-      const filament = new THREE.Mesh(filamentGeo, pistilMat);
-      const anther = new THREE.Mesh(antherGeo, pistilMat);
-      anther.position.set(0, 0.57, -0.04);
-
-      stamenBranch.add(filament, anther);
-      holder.add(stamenBranch);
-      head.add(holder);
-      this.stamens.push(stamenBranch);
-    }
-
-    // 4. Dramatic 3D lighting (no particles, pure flower on black void)
-    const coreLight = new THREE.PointLight(0xff9433, 1.2, 9.5, 1.0);
-    coreLight.position.set(0, 0.52, 0);
-    head.add(coreLight);
-    this.coreLight = coreLight;
-
-    const keyLight = new THREE.DirectionalLight(0xff884d, 3.8);
-    keyLight.position.set(4.5, 5.5, 4.0);
+    const keyLight = new THREE.DirectionalLight(0xfff0ea, 3.2);
+    keyLight.position.set(3.8, 5.2, 4.5);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xf2293a, 4.2);
-    rimLight.position.set(-4.8, 3.2, -3.5);
-    scene.add(rimLight);
+    const backRimLight = new THREE.DirectionalLight(0xe8eeff, 2.8);
+    backRimLight.position.set(-2.5, 4.2, -4.5);
+    scene.add(backRimLight);
 
-    const frontFill = new THREE.DirectionalLight(0xd9381e, 1.9);
-    frontFill.position.set(1.2, 1.8, 5.5);
-    scene.add(frontFill);
+    const fillLight = new THREE.DirectionalLight(0xff4a58, 1.35);
+    fillLight.position.set(1.5, -2.5, 4.0);
+    scene.add(fillLight);
 
-    const underFill = new THREE.DirectionalLight(0x8c1926, 1.3);
-    underFill.position.set(0, -4.0, 2.5);
-    scene.add(underFill);
-
-    const ambient = new THREE.AmbientLight(0x521218, 1.35);
+    const ambient = new THREE.AmbientLight(0x3a2026, 1.15);
     scene.add(ambient);
 
     this.update(0, 0, 0);
   }
 
-  update(_dt: number, progress: number, elapsed: number): void {
+  update(dt: number, progress: number, elapsed: number): void {
+    const state = computeBloomState(progress);
+    const clampedDt = Math.min(Math.max(dt, 0), 0.05);
+
+    // Subtle atmospheric drift on dim white background light shafts
+    for (const mat of this.lightShaftMaterials) {
+      mat.uniforms.uTime.value = elapsed;
+    }
+
+    // Gentle breeze gust signal (multi-harmonic natural cadence)
+    const gust =
+      Math.sin(elapsed * 0.65) * 0.58 +
+      Math.sin(elapsed * 1.42 + 1.2) * 0.28 +
+      Math.sin(elapsed * 0.29 + 2.5) * 0.14;
+
+    // Update sparse floating dust motes drifting with the light breeze
+    if (this.dustMesh) {
+      for (let i = 0; i < this.dustMotes.length; i += 1) {
+        const mote = this.dustMotes[i];
+        mote.x += (mote.speedX + gust * 0.035) * clampedDt;
+        mote.y += (mote.speedY + Math.sin(elapsed * 0.8 + mote.phase) * 0.025) * clampedDt;
+
+        if (mote.x > 2.9) mote.x = -1.7;
+        if (mote.x < -1.7) mote.x = 2.9;
+        if (mote.y > 2.6) mote.y = -2.2;
+        if (mote.y < -2.2) mote.y = 2.6;
+
+        const twinkle = 0.6 + 0.4 * Math.sin(elapsed * 1.3 + mote.phase);
+        this.dummyMatrix.position.set(mote.x, mote.y, mote.z);
+        this.dummyMatrix.scale.setScalar(mote.baseScale * twinkle);
+        this.dummyMatrix.updateMatrix();
+        this.dustMesh.setMatrixAt(i, this.dummyMatrix.matrix);
+      }
+      this.dustMesh.instanceMatrix.needsUpdate = true;
+    }
+
     if (
-      !this.rootGroup ||
-      !this.headGroup ||
+      !this.stemPivotGroup ||
+      !this.umbelGroup ||
       !this.stemCurve ||
       !this.stemGeometry
     ) {
       return;
     }
 
-    const state = computeBloomState(progress);
-
-    // Stem upward growth via drawRange
+    // Stalk growth from base to apex
     const activeSegments = Math.max(
       2,
       Math.round(state.stemGrow * STEM_TUBULAR_SEGMENTS),
@@ -362,78 +388,68 @@ export class HellFlowerScene implements AsciiScene {
     const tipPoint = this.stemCurve.getPointAt(tipT);
     const tipTangent = this.stemCurve.getTangentAt(tipT);
 
-    this.headGroup.position.copy(tipPoint);
-    this.headGroup.rotation.z = -tipTangent.x * 0.45;
-    this.headGroup.rotation.x = tipTangent.z * 0.45;
+    // Gentle wind sway anchored at stalk base + secondary lag at umbel head
+    this.stemPivotGroup.rotation.z = gust * 0.048 * state.stemGrow;
+    this.stemPivotGroup.rotation.x =
+      Math.sin(elapsed * 0.48 + 0.7) * 0.024 * state.stemGrow;
 
-    const headScale = 0.34 + 0.66 * smoothstep(0.0, 0.3, progress);
-    this.headGroup.scale.setScalar(headScale);
+    const lagGust =
+      Math.sin((elapsed - 0.35) * 0.65) * 0.58 +
+      Math.sin((elapsed - 0.35) * 1.42 + 1.2) * 0.28;
 
-    // Thorns appear progressively once stem passes their t position
-    for (const thorn of this.thorns) {
-      const reveal = smoothstep(
-        thorn.t - 0.06,
-        thorn.t + 0.08,
-        state.stemGrow * (0.35 + 0.65 * state.thornReveal + 0.01),
-      );
-      const size = state.stemGrow >= thorn.t * 0.92 ? reveal : 0;
-      thorn.mesh.scale.setScalar(size);
+    this.umbelGroup.position.copy(tipPoint);
+    this.umbelGroup.rotation.z = -tipTangent.x * 0.4 + lagGust * 0.032;
+    this.umbelGroup.rotation.x =
+      tipTangent.z * 0.4 + Math.sin((elapsed - 0.35) * 0.48) * 0.018;
+
+    const umbelScale = 0.55 + 0.45 * smoothstep(0.0, 0.28, progress);
+    this.umbelGroup.scale.setScalar(umbelScale);
+
+    // Papery spathes peel open downward
+    for (let i = 0; i < this.spathes.length; i += 1) {
+      const spathe = this.spathes[i];
+      const flutter = Math.sin(elapsed * 1.2 + i * 2.1) * 0.025 * state.spathePeel;
+      spathe.rotation.x = 0.08 + state.spathePeel * 1.85 + flutter;
     }
 
-    // Sepals curl outward first
-    for (let i = 0; i < this.sepals.length; i += 1) {
-      const sepal = this.sepals[i];
-      const wobble = Math.sin(elapsed * 0.8 + i) * 0.018 * state.sepalOpen;
-      sepal.rotation.x = -0.1 + state.sepalOpen * 2.15 + wobble;
+    // Florets spread radially; tepals curl backward; long stamens unfurl skyward
+    const gustAmp = 0.55 + 0.45 * Math.abs(gust);
+    for (const floret of this.florets) {
+      const localSpread = smoothstep(floret.stagger, 1.0, state.floretSpread);
+      const floretBreeze =
+        Math.sin(elapsed * 1.15 + floret.baseYaw) * 0.028 * gustAmp * localSpread;
+      floret.group.rotation.x = 0.1 + localSpread * floret.targetTilt + floretBreeze;
+
+      for (const tepal of floret.tepals) {
+        const localCurl = smoothstep(tepal.stagger, 1.0, state.tepalCurl);
+        if (tepal.mesh.morphTargetInfluences) {
+          tepal.mesh.morphTargetInfluences[0] = localCurl;
+        }
+        const flutter =
+          Math.sin(elapsed * 1.65 + tepal.phase) * 0.03 * gustAmp * localCurl;
+        tepal.mesh.rotation.x = 0.04 + localCurl * tepal.basePitch + flutter;
+      }
+
+      for (const stamen of floret.stamens) {
+        const localUnfurl = smoothstep(stamen.stagger, 1.0, state.stamenUnfurl);
+        if (stamen.mesh.morphTargetInfluences) {
+          stamen.mesh.morphTargetInfluences[0] = localUnfurl;
+        }
+        const trembleZ =
+          Math.sin(elapsed * 1.85 + stamen.phase) * 0.045 * gustAmp * localUnfurl;
+        const trembleX =
+          Math.cos(elapsed * 1.45 + stamen.phase * 1.3) *
+          0.032 *
+          gustAmp *
+          localUnfurl;
+        stamen.mesh.rotation.z = stamen.baseYaw * localUnfurl + trembleZ;
+        stamen.mesh.rotation.x = stamen.basePitch * localUnfurl + trembleX;
+      }
     }
 
-    // 3 staggered petal layers
-    for (let i = 0; i < this.outerPetals.length; i += 1) {
-      const { mesh, stagger } = this.outerPetals[i];
-      const localOpen = smoothstep(stagger, 1.0, state.outerPetalOpen);
-      const breathe = Math.sin(elapsed * 0.9 + i * 1.1) * 0.02 * localOpen;
-      mesh.rotation.x = -0.14 + localOpen * 1.18 + breathe;
+    if (this.umbelLight) {
+      this.umbelLight.intensity = 0.5 + state.radiance * 6.5;
     }
-
-    for (let i = 0; i < this.midPetals.length; i += 1) {
-      const { mesh, stagger } = this.midPetals[i];
-      const localOpen = smoothstep(stagger, 1.0, state.midPetalOpen);
-      const breathe = Math.sin(elapsed * 1.05 + i * 0.9) * 0.018 * localOpen;
-      mesh.rotation.x = -0.16 + localOpen * 0.88 + breathe;
-    }
-
-    for (let i = 0; i < this.innerPetals.length; i += 1) {
-      const { mesh, stagger } = this.innerPetals[i];
-      const localOpen = smoothstep(stagger, 1.0, state.innerPetalOpen);
-      const breathe = Math.sin(elapsed * 1.2 + i * 0.8) * 0.016 * localOpen;
-      mesh.rotation.x = -0.18 + localOpen * 0.58 + breathe;
-    }
-
-    // Stamens flare outward inside the glowing crown
-    for (let i = 0; i < this.stamens.length; i += 1) {
-      const branch = this.stamens[i];
-      const sway = Math.sin(elapsed * 1.4 + i) * 0.02 * state.stamenSpread;
-      branch.rotation.x = 0.05 + state.stamenSpread * 0.42 + sway;
-      branch.scale.setScalar(0.35 + 0.65 * state.stamenSpread);
-    }
-
-    // Incandescent breathing pulse in core pistil and internal point light
-    const pulse = 0.9 + 0.14 * Math.sin(elapsed * 1.85);
-    if (this.coreMaterial) {
-      this.coreMaterial.emissiveIntensity =
-        (0.65 + state.coreGlow * 2.8) * pulse;
-    }
-    if (this.innerPetalMaterial) {
-      this.innerPetalMaterial.emissiveIntensity =
-        (0.18 + state.coreGlow * 0.62) * pulse;
-    }
-    if (this.coreLight) {
-      this.coreLight.intensity = (0.8 + state.coreGlow * 24.0) * pulse;
-    }
-
-    // Subtle organic idle sway
-    this.rootGroup.rotation.z = Math.sin(elapsed * 0.55) * 0.022 * state.stemGrow;
-    this.rootGroup.rotation.y = Math.sin(elapsed * 0.35) * 0.055;
   }
 
   getPhaseLabel(progress: number): string {
@@ -457,18 +473,15 @@ export class HellFlowerScene implements AsciiScene {
     }
     this.geometriesToDispose.length = 0;
     this.materialsToDispose.length = 0;
-    this.thorns = [];
-    this.sepals = [];
-    this.outerPetals = [];
-    this.midPetals = [];
-    this.innerPetals = [];
-    this.stamens = [];
-    this.rootGroup = null;
-    this.headGroup = null;
+    this.lightShaftMaterials = [];
+    this.spathes = [];
+    this.florets = [];
+    this.dustMotes = [];
+    this.dustMesh = null;
+    this.stemPivotGroup = null;
+    this.umbelGroup = null;
     this.stemCurve = null;
     this.stemGeometry = null;
-    this.coreMaterial = null;
-    this.innerPetalMaterial = null;
-    this.coreLight = null;
+    this.umbelLight = null;
   }
 }

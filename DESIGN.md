@@ -92,17 +92,13 @@ ascii/
      - Mapea/refuerza el color dentro de la **paleta infernal** (negro/carbón profundo → rojo sangre → naranja brasa → dorado incandescente) preservando variación de tono por iluminación 3D.
      - Aplica un **halo/glow suave** en los tonos más incandescentes y **scanlines + viñeta CRT** muy sutiles para dar atmósfera sin restar legibilidad a los caracteres.
 
-### 4.3 Escena 3D: *La Flor del Infierno* (`scenes/hellFlower/`)
+### 4.3 Escena 3D: *Lycoris radiata — La Flor del Infierno* (`scenes/hellFlower/`)
 
 - **Geometría 3D procedural (`flowerGeometry.ts`):**
-  - **Tallo retorcido:** `TubeGeometry` sobre una curva 3D sinuosa (`CatmullRomCurve3`), con radio variable (más grueso en la base y estilizado bajo el cáliz).
-  - **Espinas:** Conos ligeramente curvados colocados a lo largo del tallo en espiral, que escalan progresivamente al brotar el tallo.
-  - **Sépalos (cáliz):** 5–6 hojas puntiagudas oscuras que envuelven el capullo inicialmente y se curvan hacia afuera al abrirse.
-  - **Pétalos (3 capas concéntricas):** Pétalos paramétricos en forma de llama/loto afilado con curvatura longitudinal y transversal, dispuestos en ángulo áureo (`~137.5°`) para volumen tridimensional completo:
-    - Capa exterior (5 pétalos): carbón oscuro con borde carmesí.
-    - Capa intermedia (7 pétalos): carmesí intenso a naranja brasa.
-    - Capa interior (8 pétalos): brasa brillante a dorado incandescente.
-  - **Núcleo / pistilo incandescente:** Esfera/corona orgánica facetada en el centro acompañada de estambres cortos y una `PointLight` dinámica cuya intensidad y radio aumentan conforme la flor se abre, bañando la cara interna de los pétalos.
+  - **Tallo liso verde oliva:** `createLycorisStemGeometry` sobre curva suave sin espinas, anclado en la base para oscilar naturalmente con la brisa.
+  - **Espatas:** Dos brácteas papiráceas que envuelven inicialmente el racimo de capullos y se abren hacia abajo al despertar la umbela.
+  - **Umbela de 6 flósculos:** Cada flósculo despliega 6 tépalos estrechos carmesí con márgenes rizados que se curvan hacia atrás mediante *morph targets*, y 6 estambres largos arqueados hacia el cielo terminados en anteras pálido-doradas.
+  - **Atmósfera cinematográfica y movimiento:** Haces diagonales tenues de luz blanca detrás de la flor (`z = -2.55`) para separar su silueta del fondo oscuro, ~30 motas sutiles de polvo flotando y un vaivén suave multi-armónico simulando viento tenue.
 - **Coreografía de florecimiento (duración automática: `10.0 s`, `progress` en `0.0 → 1.0`):**
   - `0.00 – 0.22` (*Brote*): crecimiento vertical del tallo retorcido y aparición de las espinas; capullo cerrado.
   - `0.22 – 0.50` (*Despertar*): apertura de sépalos y despliegue progresivo de la capa exterior de pétalos; el núcleo comienza a encenderse.

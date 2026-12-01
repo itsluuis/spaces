@@ -1,12 +1,10 @@
 export interface BloomState {
   readonly stemGrow: number;
-  readonly thornReveal: number;
-  readonly sepalOpen: number;
-  readonly outerPetalOpen: number;
-  readonly midPetalOpen: number;
-  readonly innerPetalOpen: number;
-  readonly stamenSpread: number;
-  readonly coreGlow: number;
+  readonly spathePeel: number;
+  readonly floretSpread: number;
+  readonly tepalCurl: number;
+  readonly stamenUnfurl: number;
+  readonly radiance: number;
 }
 
 export function clamp01(value: number): number {
@@ -34,19 +32,21 @@ export function easeInOutQuart(t: number): number {
   return c < 0.5 ? 8 * c * c * c * c : 1 - Math.pow(-2 * c + 2, 4) / 2;
 }
 
-/** Computes normalized animation drivers for each anatomical part of the flower. */
+/**
+ * Computes normalized animation drivers for Lycoris radiata (Red Spider Lily):
+ * smooth stalk elongation -> papery spathe peeling -> radial umbel spread ->
+ * ruffled tepal reflex curl -> long sweeping upturned stamens.
+ */
 export function computeBloomState(progress: number): BloomState {
   const p = clamp01(progress);
 
   return {
-    stemGrow: 0.14 + 0.86 * easeOutCubic(smoothstep(0.0, 0.26, p)),
-    thornReveal: smoothstep(0.05, 0.3, p),
-    sepalOpen: easeInOutQuart(smoothstep(0.18, 0.48, p)),
-    outerPetalOpen: easeOutCubic(smoothstep(0.24, 0.58, p)),
-    midPetalOpen: easeOutCubic(smoothstep(0.42, 0.78, p)),
-    innerPetalOpen: easeOutCubic(smoothstep(0.58, 0.92, p)),
-    stamenSpread: easeOutCubic(smoothstep(0.64, 0.96, p)),
-    coreGlow: 0.06 + 0.94 * easeInOutQuart(smoothstep(0.22, 0.98, p)),
+    stemGrow: 0.18 + 0.82 * easeOutCubic(smoothstep(0.0, 0.24, p)),
+    spathePeel: easeInOutQuart(smoothstep(0.16, 0.44, p)),
+    floretSpread: easeInOutQuart(smoothstep(0.2, 0.56, p)),
+    tepalCurl: easeOutCubic(smoothstep(0.34, 0.8, p)),
+    stamenUnfurl: easeOutCubic(smoothstep(0.44, 0.96, p)),
+    radiance: 0.18 + 0.82 * easeInOutQuart(smoothstep(0.2, 0.96, p)),
   };
 }
 

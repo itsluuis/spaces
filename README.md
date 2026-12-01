@@ -2,9 +2,9 @@
 
 Espacio web experimental que renderiza un escenario 3D en tiempo real proyectado a arte **ASCII 2D a color** usando el conjunto imprimible completo de **95 caracteres ASCII (`32..126`)**, con paleta infernal y efecto sutil CRT/glow.
 
-## Escenario 01: *La Flor del Infierno*
+## Escenario 01: *Lycoris radiata — La Flor del Infierno*
 
-Una flor infernal procedural (tallo retorcido con espinas, sépalos, tres capas de pétalos y núcleo incandescente) que florece de forma pausada (~10 segundos) mientras revela progresivamente el poema sobre la muerte **«Lo fatal» (1905) de Rubén Darío**.
+Una *Lycoris radiata* (lirio araña rojo) 3D procedural (tallo liso verde oliva, brácteas de espata, umbela de 6 flósculos con tépalos rizados carmesí y largos estambres arqueados con anteras doradas) acompañada de haces tenues de luz blanca detrás de la flor, motas sutiles de polvo y vaivén suave de viento. Florece de forma pausada (~10 segundos) mientras revela progresivamente el poema sobre la muerte **«Lo fatal» (1905) de Rubén Darío**.
 
 ## Controles
 
