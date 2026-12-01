@@ -1,0 +1,263 @@
+:root {
+  --bg-obsidian: #050203;
+  --text-ash: #ecd9cf;
+  --text-muted: #9e766e;
+  --ember-red: #d9381e;
+  --ember-gold: #ff9e3d;
+  --hud-bg: rgba(14, 5, 7, 0.72);
+  --hud-border: rgba(217, 56, 30, 0.28);
+  --font-mono: 'Cascadia Mono', 'Consolas', 'SF Mono', 'DejaVu Sans Mono',
+    'Courier New', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-obsidian);
+  color: var(--text-ash);
+  font-family: var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  position: relative;
+}
+
+.ascii-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  user-select: none;
+}
+
+.ascii-canvas:active {
+  cursor: grabbing;
+}
+
+/* Left-side non-blocking narrative poem overlay */
+.poem-overlay {
+  position: absolute;
+  top: clamp(1.5rem, 5vh, 3.25rem);
+  left: clamp(1.5rem, 4vw, 3.5rem);
+  max-width: min(560px, 44vw);
+  padding: 1.25rem 1.5rem;
+  border-left: 1px solid rgba(217, 56, 30, 0.35);
+  background: linear-gradient(
+    90deg,
+    rgba(5, 2, 3, 0.72) 0%,
+    rgba(5, 2, 3, 0.38) 78%,
+    rgba(5, 2, 3, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 10;
+}
+
+.scene-tag {
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  color: var(--ember-gold);
+  opacity: 0.85;
+  margin-bottom: 1.1rem;
+  text-shadow: 0 0 12px rgba(255, 158, 61, 0.28);
+}
+
+.poem-stage {
+  position: relative;
+}
+
+.poem-ghost,
+.poem-live {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(0.78rem, 1.05vw, 0.94rem);
+  line-height: 1.62;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.poem-ghost {
+  visibility: hidden;
+}
+
+.poem-live {
+  position: absolute;
+  inset: 0;
+  color: var(--text-ash);
+  text-shadow: 0 0 14px rgba(217, 56, 30, 0.25);
+}
+
+.poem-cursor {
+  display: inline-block;
+  color: var(--ember-gold);
+  text-shadow: 0 0 10px rgba(255, 158, 61, 0.85);
+  animation: ember-blink 0.9s steps(2, start) infinite;
+}
+
+.poem-cursor[hidden] {
+  display: none;
+}
+
+@keyframes ember-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.poem-author {
+  margin-top: 1.1rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  color: var(--ember-gold);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 700ms ease, transform 700ms ease;
+}
+
+.poem-author.is-visible {
+  opacity: 0.92;
+  transform: translateY(0);
+}
+
+/* Bottom minimal dark-terminal HUD */
+.controls-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.controls-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.5rem 0.85rem;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  border-radius: 6px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+}
+
+.hud-btn {
+  appearance: none;
+  background: rgba(35, 10, 14, 0.85);
+  color: var(--text-ash);
+  border: 1px solid rgba(217, 56, 30, 0.35);
+  border-radius: 4px;
+  padding: 0.32rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease,
+    background-color 150ms ease;
+}
+
+.hud-btn:hover {
+  border-color: var(--ember-gold);
+  color: #fff3e6;
+  background: rgba(74, 15, 20, 0.9);
+}
+
+.hud-btn-primary {
+  min-width: 6.4rem;
+  border-color: rgba(255, 158, 61, 0.45);
+}
+
+.hud-btn-icon {
+  padding: 0.32rem 0.55rem;
+  font-weight: 700;
+}
+
+.hud-zoom-group {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.hud-phase {
+  min-width: 5.5rem;
+  text-align: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ember-gold);
+}
+
+.hud-slider {
+  width: clamp(140px, 18vw, 240px);
+  accent-color: var(--ember-red);
+  cursor: pointer;
+}
+
+.hud-percent {
+  min-width: 2.8rem;
+  text-align: right;
+  font-size: 0.78rem;
+  color: var(--text-ash);
+  font-variant-numeric: tabular-nums;
+}
+
+.controls-legend {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+.webgl-status-banner {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  padding: 0.65rem 1rem;
+  background: rgba(58, 10, 14, 0.92);
+  border: 1px solid var(--ember-red);
+  border-radius: 4px;
+  font-size: 0.82rem;
+  z-index: 30;
+}
+
+.webgl-fallback {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  padding: 2rem;
+  text-align: center;
+}
+
+.webgl-fallback h1 {
+  color: var(--ember-gold);
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.webgl-fallback p {
+  color: var(--text-ash);
+  max-width: 44ch;
+}
