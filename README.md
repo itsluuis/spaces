@@ -22,3 +22,9 @@ npm run dev
 npm test
 npm run build
 ```
+
+## Despliegue en GitHub Pages
+
+El proyecto se compila y despliega automáticamente en GitHub Pages mediante GitHub Actions (`.github/workflows/deploy.yml`) en cada `push` a `main` o manualmente con `workflow_dispatch`.
+
+En el repositorio de GitHub, asegúrate de configurar `Settings -> Pages -> Source: GitHub Actions`. La configuración `base: './'` en `vite.config.ts` y `public/.nojekyll` permiten servir el contenido compilado de `dist/` tanto en el subdirectorio `/spaces/` como en la raíz.

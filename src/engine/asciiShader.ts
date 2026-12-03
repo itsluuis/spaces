@@ -46,7 +46,14 @@ const FRAGMENT_SHADER = /* glsl */ `
       }
     }
     avgColor /= 9.0;
-    vec3 cellColor = mix(avgColor, maxColor, 0.34);
+    // Preserve 1-cell continuity for bright hair-thin stamens while letting the
+    // Hero flower's #030102 dark contour shell carve a crisp negative-space border
+    // against dim background light shafts and garden foliage.
+    vec3 centerTap = texture2D(uSceneTex, cellCenterUv).rgb;
+    float centerPeak = max(centerTap.r, max(centerTap.g, centerTap.b));
+    float maxPeak = max(maxColor.r, max(maxColor.g, maxColor.b));
+    float poolMix = (centerPeak < 0.018 && maxPeak < 0.36) ? 0.08 : 0.34;
+    vec3 cellColor = mix(avgColor, maxColor, poolMix);
 
     // Subtle 4-neighbor halo restricted strictly to bright highlights so thin filaments stay 1-cell crisp
     vec2 stepUv = 1.15 / gridCount;

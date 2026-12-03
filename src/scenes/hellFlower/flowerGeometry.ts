@@ -77,9 +77,9 @@ export function createLycorisStemGeometry(
   const colors: number[] = [];
   const indices: number[] = [];
 
-  const baseCol = new THREE.Color('#21401c');
-  const midCol = new THREE.Color('#3f6c2a');
-  const topCol = new THREE.Color('#648c38');
+  const baseCol = new THREE.Color('#2b611e');
+  const midCol = new THREE.Color('#529434');
+  const topCol = new THREE.Color('#80bd48');
   const tempCol = new THREE.Color();
 
   const point = new THREE.Vector3();
@@ -152,6 +152,7 @@ export function createSpatheBractGeometry(): THREE.BufferGeometry {
   const maxWidth = 0.16;
 
   const positions: number[] = [];
+  const uvs: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
 
@@ -165,11 +166,13 @@ export function createSpatheBractGeometry(): THREE.BufferGeometry {
     col.copy(baseCol).lerp(tipCol, v);
 
     for (let iu = 0; iu <= uSegs; iu += 1) {
-      const u = (iu / uSegs) * 2 - 1;
+      const uNorm = iu / uSegs;
+      const u = uNorm * 2 - 1;
       const x = u * halfWidth;
       const y = v * length;
       const z = 0.045 * (1 - u * u) * Math.sin(v * Math.PI);
       positions.push(x, y, z);
+      uvs.push(uNorm, v);
       colors.push(col.r, col.g, col.b);
     }
   }
@@ -191,6 +194,7 @@ export function createSpatheBractGeometry(): THREE.BufferGeometry {
     'position',
     new THREE.Float32BufferAttribute(positions, 3),
   );
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
@@ -212,12 +216,13 @@ export function createLycorisTepalGeometry(
 
   const basePositions: number[] = [];
   const openPositions: number[] = [];
+  const uvs: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
 
-  const baseCol = new THREE.Color('#700614');
-  const midCol = new THREE.Color('#de1426');
-  const rimCol = new THREE.Color('#ff4252');
+  const baseCol = new THREE.Color('#8c0412');
+  const midCol = new THREE.Color('#e60e22');
+  const rimCol = new THREE.Color('#ff3648');
   const c = new THREE.Color();
 
   // Integrate curled centerline for open state
@@ -252,7 +257,8 @@ export function createLycorisTepalGeometry(
     const openBell = Math.sin(v * Math.PI);
 
     for (let iu = 0; iu <= uSegs; iu += 1) {
-      const u = (iu / uSegs) * 2 - 1;
+      const uNorm = iu / uSegs;
+      const u = uNorm * 2 - 1;
 
       // Closed vertex
       basePositions.push(
@@ -275,6 +281,8 @@ export function createLycorisTepalGeometry(
         cy + ny * normalOffset,
         cz + nz * normalOffset,
       );
+
+      uvs.push(uNorm, v);
 
       c.copy(baseCol).lerp(midCol, Math.pow(v, 0.75));
       c.lerp(rimCol, Math.pow(Math.abs(u), 1.8) * 0.55 * (0.4 + 0.6 * v));
@@ -306,6 +314,7 @@ export function createLycorisTepalGeometry(
     'normal',
     new THREE.Float32BufferAttribute(baseNormals, 3),
   );
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
 
@@ -358,7 +367,7 @@ export function createLycorisStamenGeometry(
 
   const baseCol = new THREE.Color('#a30d1e');
   const midCol = new THREE.Color('#f22436');
-  const tipCol = new THREE.Color('#fff2b8');
+  const tipCol = new THREE.Color('#fff6bf');
   const tempCol = new THREE.Color();
 
   const pClosed = new THREE.Vector3();
@@ -374,17 +383,17 @@ export function createLycorisStamenGeometry(
     // Hair-thin filament so ASCII cells resolve 1-char-wide curved whiskers with clear gaps,
     // swelling cleanly at the very tip for the pale-gold anther dot.
     let radius = 0.0082 * (1 - 0.35 * t);
-    if (t >= 0.89 && t < 1.0) {
-      const bulb = Math.sin(((t - 0.89) / 0.11) * Math.PI);
-      radius += 0.028 * bulb;
+    if (t >= 0.87 && t < 1.0) {
+      const bulb = Math.sin(((t - 0.87) / 0.13) * Math.PI);
+      radius += 0.038 * bulb;
     } else if (t === 1.0) {
-      radius = 0.004;
+      radius = 0.005;
     }
 
-    if (t < 0.86) {
-      tempCol.copy(baseCol).lerp(midCol, t / 0.86);
+    if (t < 0.82) {
+      tempCol.copy(baseCol).lerp(midCol, t / 0.82);
     } else {
-      tempCol.copy(midCol).lerp(tipCol, (t - 0.86) / 0.14);
+      tempCol.copy(midCol).lerp(tipCol, (t - 0.82) / 0.18);
     }
 
     for (let j = 0; j <= radialSegments; j += 1) {
@@ -446,8 +455,100 @@ export function createLycorisStamenGeometry(
 }
 
 /**
- * Creates a soft volumetric ShaderMaterial for dim cool-white background light shafts
- * entering behind the flower to separate it cinematically from the dark void.
+ * Subtle pure-black (#000000) inverted-hull contour shell exclusively for the
+ * Hero Lycoris radiata so it carves a crisp 1-cell negative-space border against
+ * the background forest garden and warm sunset rays.
+ */
+export function createHeroOutlineMaterial(
+  outlineWidth = 0.072,
+  isRibbon = false,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    side: isRibbon ? THREE.DoubleSide : THREE.BackSide,
+    depthWrite: true,
+    depthTest: true,
+    fog: false,
+    uniforms: {
+      uOutlineWidth: { value: outlineWidth },
+      uIsRibbon: { value: isRibbon ? 1.0 : 0.0 },
+      uOutlineColor: { value: new THREE.Color(0x000000) },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uOutlineWidth;
+      uniform float uIsRibbon;
+
+      #include <morphtarget_pars_vertex>
+
+      void main() {
+        vec3 objectNormal = vec3(normal);
+        #include <morphnormal_vertex>
+        vec3 transformed = vec3(position);
+        #include <morphtarget_vertex>
+
+        if (uIsRibbon > 0.5) {
+          // Open double-sided tepal/spathe ribbons expand laterally across uv.x and tip uv.y,
+          // plus view-space silhouette offset, shifted slightly behind the real ribbon in view-Z.
+          float lat = (uv.x * 2.0 - 1.0);
+          transformed.x += lat * uOutlineWidth * 0.95;
+          float tipExtend = smoothstep(0.65, 1.0, uv.y) * uOutlineWidth * 0.65;
+          transformed.y += tipExtend;
+
+          vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+          vec3 viewNorm = normalize(normalMatrix * objectNormal);
+          if (viewNorm.z < 0.0) {
+            viewNorm = -viewNorm;
+          }
+          mvPosition.xy += viewNorm.xy * uOutlineWidth * 0.55;
+          mvPosition.z -= 0.022;
+          gl_Position = projectionMatrix * mvPosition;
+        } else {
+          // Closed tubes (stalk, pedicels, stamens) use BackSide inverted hull along normal.
+          transformed += normalize(objectNormal) * uOutlineWidth;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+        }
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision mediump float;
+      uniform vec3 uOutlineColor;
+
+      void main() {
+        gl_FragColor = vec4(uOutlineColor, 1.0);
+      }
+    `,
+  });
+}
+
+/**
+ * Adds subtle view-angle Fresnel edge darkening to a Hero MeshStandardMaterial
+ * so grazing rims blend naturally into the 1-cell negative-space contour.
+ */
+export function applyHeroFresnelDarkening(
+  material: THREE.MeshStandardMaterial,
+  strength = 0.62,
+): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHeroFresnel = { value: strength };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uHeroFresnel;`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `float heroNdV = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+        float heroRim = pow(1.0 - heroNdV, 2.35);
+        outgoingLight = mix(outgoingLight, vec3(0.002, 0.0005, 0.001), heroRim * uHeroFresnel);
+        #include <opaque_fragment>`,
+      );
+  };
+  material.customProgramCacheKey = () => `hero-fresnel-${strength}`;
+}
+
+/**
+ * Creates a soft volumetric ShaderMaterial for warm dusk sunset god-rays
+ * piercing diagonally through canopy leaf gaps down onto the hero flower and garden.
  */
 export function createLightBeamMaterial(
   phaseOffset: number,
@@ -458,6 +559,7 @@ export function createLightBeamMaterial(
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    fog: false,
     uniforms: {
       uTime: { value: 0 },
       uPhase: { value: phaseOffset },
@@ -479,15 +581,26 @@ export function createLightBeamMaterial(
 
       void main() {
         // Soft Gaussian-like horizontal edge falloff
-        float horiz = pow(sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265), 2.6);
-        // Gentle vertical fade at both top and bottom so plane edges never show
-        float vertTop = smoothstep(1.0, 0.72, vUv.y);
-        float vertBottom = smoothstep(0.0, 0.42, vUv.y);
-        float drift = 0.86 + 0.14 * sin(uTime * 0.42 + vUv.x * 3.5 + uPhase);
+        float horiz = pow(sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265), 1.85);
 
-        float alpha = horiz * vertTop * vertBottom * drift * uOpacity;
-        vec3 dimWhite = vec3(0.84, 0.89, 0.96);
-        gl_FragColor = vec4(dimWhite * alpha, alpha);
+        // Dappled canopy leaf-gap streaks splintering the sunset beam
+        float s1 = 0.5 + 0.5 * sin(vUv.x * 16.0 + uPhase * 1.7 + uTime * 0.16);
+        float s2 = 0.5 + 0.5 * sin(vUv.x * 31.0 - uPhase * 2.3 - uTime * 0.11);
+        float leafDapple = mix(0.32, 1.0, pow(s1 * 0.62 + s2 * 0.38, 1.25));
+
+        // Gentle vertical fade at both canopy entry and forest floor
+        float vertTop = smoothstep(1.0, 0.72, vUv.y);
+        float vertBottom = smoothstep(0.0, 0.25, vUv.y);
+        float drift = 0.88 + 0.12 * sin(uTime * 0.36 + vUv.x * 3.2 + uPhase);
+
+        float alpha = horiz * leafDapple * vertTop * vertBottom * drift * uOpacity;
+
+        // Warm amber-gold (#f29552) at upper canopy blending to soft coral-peach (#e87a48)
+        vec3 upperAmber = vec3(0.949, 0.584, 0.322);
+        vec3 lowerCoral = vec3(0.910, 0.478, 0.282);
+        vec3 duskColor = mix(lowerCoral, upperAmber, smoothstep(0.15, 0.88, vUv.y));
+
+        gl_FragColor = vec4(duskColor * alpha * 1.95, alpha);
       }
     `,
   });

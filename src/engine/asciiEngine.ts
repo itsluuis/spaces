@@ -9,7 +9,7 @@ export interface EngineFrameCallback {
 }
 
 const MIN_DISTANCE = 2.8;
-const MAX_DISTANCE = 12.5;
+const MAX_DISTANCE = 16.5;
 
 function isWebGLAvailable(): boolean {
   try {
@@ -90,8 +90,8 @@ export class AsciiEngine {
     // Wheel is reserved for bloom scrubbing; zoom uses Ctrl+wheel or +/- buttons.
     this.controls.enableZoom = false;
     this.controls.enablePan = false;
-    this.controls.minPolarAngle = 0.18;
-    this.controls.maxPolarAngle = Math.PI - 0.18;
+    this.controls.minPolarAngle = 0.25;
+    this.controls.maxPolarAngle = 1.46;
     this.controls.minDistance = MIN_DISTANCE;
     this.controls.maxDistance = MAX_DISTANCE;
 

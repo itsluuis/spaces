@@ -16,7 +16,7 @@ function clamp01(value: number): number {
 }
 
 /**
- * Single source of truth for bloom progression, supporting both a smooth ~10s
+ * Single source of truth for bloom progression, supporting both a smooth ~30s
  * automatic playback and damped manual wheel/slider scrubbing.
  */
 export class TimelineController {
@@ -25,7 +25,7 @@ export class TimelineController {
   private isPlaying = true;
   private readonly durationSeconds: number;
 
-  constructor(durationSeconds = 10.0) {
+  constructor(durationSeconds = 30.0) {
     this.durationSeconds = Math.max(0.1, durationSeconds);
   }
 

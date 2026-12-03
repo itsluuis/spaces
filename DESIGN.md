@@ -3,8 +3,8 @@
 ## 1. Resumen de entendimiento
 
 - **Qué se construye:** Una experiencia web artística en `ascii/` que renderiza un escenario 3D real proyectado en tiempo real a **arte ASCII 2D a color** utilizando el **conjunto ASCII imprimible completo** (95 caracteres, códigos `32..126`), con paleta infernal (carbón, carmesí, brasa, dorado incandescente) y un efecto sutil de glow/CRT.
-- **Escena v1 (*La Flor del Infierno*):** Protagonizada exclusivamente por una flor infernal 3D (tallo espinoso retorcido, sépalos, capas de pétalos que se abren por fases y núcleo/pistilo incandescente) sobre fondo oscuro puro (sin partículas), acompañada por el poema sobre la muerte **«Lo fatal» de Rubén Darío**, que se va escribiendo progresivamente hasta quedar completo al llegar al 100% de floración.
-- **Interacción híbrida:** Florecimiento automático pausado (~10 segundos) controlable con `Play / Pausa / Reiniciar`, combinado con **scroll narrativo** (rueda del mouse para avanzar o retroceder el florecimiento y el poema) y **órbita 3D libre** (arrastrar para rotar la cámara en cualquier momento).
+- **Escena v1 (*Lycoris radiata · Jardín del Ocaso*):** Protagonizada por una flor heroica de *Lycoris radiata* en 3D (tallo liso verde oliva, espatas papiráceas, umbela radial, tépalos carmesí rizados y estambres largos con anteras pálido-doradas, realzada con un contorno sutil de silueta oscura `#030102` y oscurecimiento Fresnel en bordes) situada en el claro de un **jardín nocturno en bosque al ocaso**: suelo musgoso ondulado, matas instanciadas de hierba/helechos, 19 *Lycoris radiata* secundarias en penumbra, 9 troncos de árboles con dosel de hojas y haces volumétricos cálidos de atardecer (`#f29552` / `#e87a48`) filtrándose diagonalmente entre el follaje, acompañados de niebla crepuscular (`FogExp2`), motas de polvo ámbar y el poema **«Lo fatal» de Rubén Darío** revelado progresivamente hasta el 100%.
+- **Interacción híbrida:** Florecimiento automático pausado (**30 segundos**) controlable con `Play / Pausa / Reiniciar`, combinado con **scroll narrativo** (rueda del mouse para avanzar o retroceder el florecimiento y el poema) y **órbita 3D libre acotada** sobre el suelo del bosque (`maxPolarAngle = 1.46`) desde un ángulo diagonal alto.
 - **Para quién y por qué:** Espectadores en navegadores de escritorio, como la primera obra de un espacio modular de escenarios 3D renderizados en ASCII.
 - **Requisitos no funcionales:**
   - *Rendimiento:* 60 FPS estables en navegadores modernos de escritorio (Chrome, Edge, Firefox).
@@ -37,11 +37,11 @@
 |---|---|---|---|
 | D1 | Interacción híbrida: scroll narrativo + reproducción automática + órbita 3D libre | Solo scroll, solo automático, solo reactivo por clic | Combina control narrativo del florecimiento con exploración espacial 3D |
 | D2 | ASCII a color con paleta infernal (carbón, carmesí, brasa, dorado) + glow/CRT sutil | Monocromático puro, híbrido selectivo, selector de temas | Maximiza la lectura de volumen 3D y la estética infernal |
-| D3 | Solo la flor sobre fondo oscuro (sin partículas) + poema real sobre la muerte | Terreno volcánico/ruinas/brasas; poema original | Enfoque minimalista, poético y fiel a la visión del autor |
+| D3 | Jardín en bosque crepuscular 3D con niebla, rayos de ocaso cálidos y contorno oscuro sutil en la flor heroica | Flor aislada en vacío negro; contorno grueso caricaturesco | Enriquece la atmósfera poética y separa nítidamente la *Lycoris* principal del jardín trasero |
 | D4 | Núcleo modular con contrato `AsciiScene`, pero solo 1 escena visible en v1 | Galería multi-escena desde v1; código monolítico | Permite escalar a futuros escenarios sin introducir UI vacía (YAGNI) |
-| D5 | Solo escritorio a 60 FPS, app estática 100% cliente, sin audio | Soporte móvil/táctil, audio generativo | Enfoca v1 en máxima calidad visual y fluidez |
+| D5 | Solo escritorio a 60 FPS (`InstancedMesh` + viento GPU), app estática 100% cliente, sin audio | Soporte móvil/táctil, mallas individuales | Mantiene ~60 FPS estables con jardín de 19 flores, bosque y dosel |
 | D6 | Vite + TypeScript + Three.js + Shader GLSL con atlas de los **95 caracteres ASCII imprimibles (`32..126`)** | Canvas 2D `fillText`; motor 3D matemático sin librerías; rampa corta de ~10 símbolos | Garantiza 60 FPS en cualquier resolución de escritorio, brillo CRT real, riqueza completa del ASCII y máxima extensibilidad |
-| D7 | Duración de florecimiento automático pausada de **~10 segundos** + poema **«Lo fatal» de Rubén Darío** | Ciclo rápido (3–5 s); soneto de Quevedo | Da ritmo contemplativo al brote y sincroniza naturalmente con la lectura del poema |
+| D7 | Duración de florecimiento automático contemplativa de **30 segundos** + poema **«Lo fatal» de Rubén Darío** | Ciclo rápido (3–10 s); soneto de Quevedo | Da ritmo contemplativo al brote y sincroniza naturalmente con la lectura del poema |
 
 ---
 
@@ -64,13 +64,14 @@ ascii/
     │   ├── asciiAtlas.ts            # Generador de atlas GPU con los 95 caracteres ASCII (32..126) ordenados por densidad real
     │   ├── asciiShader.ts           # Vertex & Fragment shaders GLSL (cuadrícula ASCII, paleta infernal, glow/CRT)
     │   ├── asciiEngine.ts           # Three.js renderer, offscreen target, OrbitControls, resize y manejo de errores WebGL
-    │   └── timelineController.ts    # Estado único de progreso (0..1), auto-bloom 10s, scroll y suavizado
+    │   └── timelineController.ts    # Estado único de progreso (0..1), auto-bloom 30s, scroll y suavizado
     ├── scenes/
     │   └── hellFlower/
     │       ├── bloomCurves.ts       # Funciones puras de easing y fases (0.0 -> 1.0)
-    │       ├── flowerGeometry.ts    # Generación procedural 3D: tallo retorcido, espinas, sépalos, pétalos y núcleo
+    │       ├── flowerGeometry.ts    # Lycoris heroica: tallo, espatas, tépalos, estambres, contorno oscuro y rayos de ocaso
+    │       ├── forestGeometry.ts    # Suelo musgoso, hierba/helechos, troncos, dosel y jardín instanciado de Lycoris
     │       ├── poem.ts              # Texto verificado de «Lo fatal» + lógica pura de revelado progresivo
-    │       └── hellFlowerScene.ts   # Implementación de AsciiScene que integra geometría, luces y animación
+    │       └── hellFlowerScene.ts   # Implementación de AsciiScene que integra bosque, jardín, flor heroica y cámara diagonal
     └── ui/
         ├── poemOverlay.ts           # Renderizado progresivo del poema carácter a carácter con cursor terminal
         └── controlsOverlay.ts       # Controles mínimos (Play/Pausa, barra de progreso, Reiniciar, Zoom +/-)
@@ -98,8 +99,8 @@ ascii/
   - **Tallo liso verde oliva:** `createLycorisStemGeometry` sobre curva suave sin espinas, anclado en la base para oscilar naturalmente con la brisa.
   - **Espatas:** Dos brácteas papiráceas que envuelven inicialmente el racimo de capullos y se abren hacia abajo al despertar la umbela.
   - **Umbela de 6 flósculos:** Cada flósculo despliega 6 tépalos estrechos carmesí con márgenes rizados que se curvan hacia atrás mediante *morph targets*, y 6 estambres largos arqueados hacia el cielo terminados en anteras pálido-doradas.
-  - **Atmósfera cinematográfica y movimiento:** Haces diagonales tenues de luz blanca detrás de la flor (`z = -2.55`) para separar su silueta del fondo oscuro, ~30 motas sutiles de polvo flotando y un vaivén suave multi-armónico simulando viento tenue.
-- **Coreografía de florecimiento (duración automática: `10.0 s`, `progress` en `0.0 → 1.0`):**
+  - **Atmósfera cinematográfica y movimiento:** Suelo musgoso ondulado, hierba/helechos instanciados, 19 *Lycoris radiata* en penumbra alrededor del claro, 9 troncos y dosel con claros por donde penetran 7 haces cálidos de atardecer desde arriba a la derecha, niebla `FogExp2(0x090508, 0.048)`, 35 motas ámbar flotantes y contorno sutil oscuro `#030102` + Fresnel exclusivamente en la flor heroica.
+- **Coreografía de florecimiento (duración automática: `30.0 s`, `progress` en `0.0 → 1.0`):**
   - `0.00 – 0.22` (*Brote*): crecimiento vertical del tallo retorcido y aparición de las espinas; capullo cerrado.
   - `0.22 – 0.50` (*Despertar*): apertura de sépalos y despliegue progresivo de la capa exterior de pétalos; el núcleo comienza a encenderse.
   - `0.50 – 0.85` (*Eclosión*): apertura escalonada (staggered) de las capas intermedia e interior; la luz interna domina el centro de la flor.

@@ -47,10 +47,22 @@ describe('bloomCurves (Lycoris radiata)', () => {
     expect(at75.stamenUnfurl).toBeGreaterThan(0);
   });
 
-  it('returns the expected Spanish phase labels across the bloom cycle', () => {
+  it('returns the expected Spanish phase labels across the 30s bloom cycle', () => {
     expect(getBloomPhaseLabel(0.1)).toBe('Brote');
     expect(getBloomPhaseLabel(0.35)).toBe('Despertar');
     expect(getBloomPhaseLabel(0.7)).toBe('Eclosión');
     expect(getBloomPhaseLabel(0.95)).toBe('Plenitud');
+  });
+
+  it('progresses monotonically across 30s timeline checkpoints (35%, 70%, 100%)', () => {
+    const p35 = computeBloomState(0.35);
+    const p70 = computeBloomState(0.7);
+    const p100 = computeBloomState(1.0);
+
+    expect(p35.spathePeel).toBeGreaterThan(0);
+    expect(p70.tepalCurl).toBeGreaterThan(p35.tepalCurl);
+    expect(p70.stamenUnfurl).toBeGreaterThan(0);
+    expect(p100.stamenUnfurl).toBe(1);
+    expect(p100.radiance).toBe(1);
   });
 });
